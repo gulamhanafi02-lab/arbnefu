@@ -1,0 +1,5 @@
+date,pipeline,result,duration_s
+2018-10-11,lint,pass,209
+2018-10-11,unit,pass,207
+2018-10-11,integration,pass,212
+2018-10-11,package,pass,90
