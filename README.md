@@ -1,10 +1,10 @@
-# Git History Lab
+# Arbnefu
 
 Generate reproducible Git histories for testing repository analytics, then plot monthly activity as a standalone SVG. Runs offline with Python 3.10+ and Git 2.30+. No packages, account or API keys required.
 
-![Synthetic timeline from January 2015 to December 2026](timeline.svg)
+![Synthetic timeline from January 2015 to December 2018](timeline.svg)
 
-**The chart shows generated test data.** The [sample-timeline branch](https://github.com/gulamhanafi02-lab/git-history-lab/tree/sample-timeline) contains synthetic build reports beginning in January 2015. The [main branch](https://github.com/gulamhanafi02-lab/git-history-lab/commits/main) records the development of the tool.
+**The chart shows generated test data.** The [sample-timeline branch](https://github.com/gulamhanafi02-lab/arbnefu/tree/sample-timeline) contains synthetic build reports from 2015 through 2018. The [main branch](https://github.com/gulamhanafi02-lab/arbnefu/commits/main) records the development of the tool.
 
 ## Try it in a disposable repository
 
@@ -12,7 +12,7 @@ Run these commands from the project directory.
 
 ```sh
 git init -b main demo
-python history_lab.py generate demo --preset builds --start 2015 --end 2026-12-21
+python history_lab.py generate demo --preset builds --start 2015 --end 2018-12-31
 python history_lab.py chart demo --output demo.svg
 git -C demo log sample-timeline --oneline -5
 ```
@@ -38,12 +38,12 @@ The chart command reads the commits reachable from the selected revision, includ
 For example, inspect the first build snapshot from this clone without switching branches.
 
 ```sh
-git show origin/sample-timeline:samples/2015/2015-01-16.csv
+git show origin/sample-timeline:samples/2015/2015-01-22.csv
 ```
 
 ### How generation works
 
-- Each month gets one to four dated batches. The preset and calendar month seed a local random generator. The default range starts in 2015 and ends on the current UTC date.
+- The calendar models busy periods, quiet months and holiday slowdowns. Each commit summarizes the records in its batch. The default range starts in 2015 and ends on the current UTC date.
 - Git fast-import writes an independent `sample-timeline` branch. The current branch, index and working files stay in place. Generation stops if that local branch already exists.
 - Each sample commit starts with `[sample]` and uses `Timeline Demo <timeline@example.invalid>`. Nothing is pushed. The fixtures are intended for testing and do not represent a person's contribution history.
 

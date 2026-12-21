@@ -15,7 +15,9 @@ class TimelineTests(unittest.TestCase):
         days = list(snapshots(2015, end, "builds"))
         self.assertEqual(days, sorted(set(days)))
         self.assertEqual(days, list(snapshots(2015, end, "builds")))
-        self.assertEqual(len({(d.year, d.month) for d in days}), 14)
+        self.assertEqual(days[0].strftime("%Y-%m"), "2015-01")
+        self.assertEqual(days[-1].strftime("%Y-%m"), "2016-02")
+        self.assertTrue(all(d.weekday() < 5 for d in days))
         self.assertLessEqual(days[-1], end)
 
     def test_presets(self):

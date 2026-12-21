@@ -2,6 +2,7 @@
 
 import argparse
 import calendar
+import csv
 import html
 import random
 import subprocess
@@ -35,9 +36,16 @@ def snapshots(start, end, preset):
             if (year, month) == (end.year, end.month):
                 last = end.day
             rng = random.Random(f"{preset}-{year}-{month}")
-            count = min(last, rng.randint(1, 4))
-            for day in sorted(rng.sample(range(1, last + 1), count)):
-                yield date(year, month, day)
+            days = [date(year, month, day) for day in range(1, last + 1)]
+            weekdays = [day for day in days if day.weekday() < 5]
+            # Model release cycles, including quiet months and shorter holiday periods.
+            count = rng.choice((0, 1, 1, 2, 2, 3, 5, 7, 9))
+            if month in (7, 12):
+                count //= 2
+            if (year, month) in ((start, 1), (end.year, end.month)):
+                count = max(1, count)
+            pool = weekdays or days
+            yield from sorted(rng.sample(pool, min(count, len(pool))))
 
 
 def sample_files(day, preset):
@@ -47,19 +55,21 @@ def sample_files(day, preset):
     if preset == "payments":
         expected = ["reference,amount"]
         received = ["reference,amount"]
-        for i in range(1, 11):
+        size = rng.randint(8, 30)
+        missing, mismatch = rng.sample(range(1, size + 1), 2)
+        for i in range(1, size + 1):
             cents = rng.randint(100, 250000)
             key = f"INV-{day:%Y%m%d}-{i:02}"
             expected.append(f"{key},{cents // 100}.{cents % 100:02}")
-            if i != 8:
-                paid = cents - 25 if i == 5 else cents
+            if i != missing:
+                paid = cents - rng.randint(1, 99) if i == mismatch else cents
                 received.append(f"{key},{paid // 100}.{paid % 100:02}")
         received.append(f"EXTRA-{day},1.00")
         return {f"{base}/{name}.csv": "\n".join(rows) + "\n"
                 for name, rows in (("expected", expected), ("received", received))}
     if preset == "requests":
         lines = ["timestamp,method,path,status,duration_ms"]
-        for minute in range(30):
+        for minute in range(rng.randint(15, 60)):
             path = rng.choice(["/orders", "/catalog", "/health", "/search"])
             status = rng.choice([200] * 10 + [404, 503])
             lines.append(f"{day}T09:{minute:02}:00Z,GET,{path},{status},{rng.randint(3, 900)}")
@@ -71,6 +81,21 @@ def sample_files(day, preset):
     else:
         raise ValueError("Unknown preset")
     return {f"{base}.csv": "\n".join(lines) + "\n"}
+
+
+def summary(files, preset):
+    rows = list(csv.DictReader(next(iter(files.values())).splitlines()))
+    if preset == "requests":
+        errors = sum(int(row["status"]) >= 500 for row in rows)
+        noun = "error" if errors == 1 else "errors"
+        return f"Capture {len(rows)} requests with {errors} server {noun}"
+    if preset == "payments":
+        return f"Reconcile {len(rows)} invoices against a payment batch"
+    failures = [row["pipeline"] for row in rows if row["result"] == "fail"]
+    if failures:
+        return "Record failed checks for " + ", ".join(failures)
+    seconds = sum(int(row["duration_s"]) for row in rows)
+    return f"Record a passing build with {seconds}s of pipeline time"
 
 
 def block(text):
@@ -91,6 +116,7 @@ def generate(repo, start, end, preset):
     count = 0
     for day in snapshots(start, end, preset):
         files = sample_files(day, preset)
+        message = summary(files, preset)
         if count == 0:
             files["README.md"] = (
                 "# Synthetic timeline\n\n"
@@ -99,9 +125,13 @@ def generate(repo, start, end, preset):
                 "The project source and actual development history are on main.\n"
             )
         stream.extend(f"commit refs/heads/{BRANCH}\n".encode())
-        epoch = calendar.timegm(day.timetuple())
+        # Archive batches after the morning data window. UTC keeps replay portable.
+        rng = random.Random(f"archive-{preset}-{day}")
+        epoch = calendar.timegm(day.timetuple()) + rng.randrange(10 * 3600, 19 * 3600)
+        if day == end:
+            epoch = calendar.timegm(day.timetuple())
         stream.extend(f"committer {AUTHOR} {epoch} +0000\n".encode())
-        stream.extend(block(f"[sample] Add synthetic {preset} for {day}\n"))
+        stream.extend(block(f"[sample] {message}\n"))
         for path, content in files.items():
             stream.extend(f"M 100644 inline {path}\n".encode())
             stream.extend(block(content))
